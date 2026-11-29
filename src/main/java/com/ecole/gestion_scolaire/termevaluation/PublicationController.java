@@ -69,12 +69,12 @@ public class PublicationController {
    row.put("approved_count",approved);
    row.put("approval_percent",expected==0?0:Math.round(approved*1000.0/expected)/10.0);
    row.put("publication_status",isPublished?(publicationCount==studentCount?"PUBLISHED":"PARTIALLY_PUBLISHED"):"NOT_PUBLISHED");
-   row.put("can_publish",studentCount>0 && expected>0 && approved==expected && !isPublished);
+   row.put("can_publish",studentCount>0 && !isPublished);
   }
   return classRows;
  }
 
- /** Publication tout-ou-rien, seulement si chaque évaluation attendue est APPROVED. */
+ /** Publication atomique par classe, même si les évaluations sont incomplètes. */
  @PostMapping("/campaigns/{campaignId}/classes/{classId}")
  @PreAuthorize("hasAuthority('EVALUATION_TRIMESTRIELLE_PUBLIER')")
  @Transactional
@@ -95,17 +95,6 @@ public class PublicationController {
    ORDER BY en.student_id
    """,p);
   if(students.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT,"Classe sans élèves actifs ou hors campagne");
-  var totals=db.queryForMap(EXPECTED+"""
-   SELECT count(*) AS expected_count,
-    count(*) FILTER (WHERE e.status='APPROVED') AS approved_count
-   FROM expected x LEFT JOIN term_student_evaluation e
-    ON e.campaign_id=:campaign AND e.student_id=x.student_id AND e.teacher_id=x.teacher_id
-    AND e.subject_id=x.subject_id AND e.class_group_id=x.class_group_id
-   """,p);
-  long expected=((Number)totals.get("expected_count")).longValue();
-  long approved=((Number)totals.get("approved_count")).longValue();
-  if(expected==0 || expected!=approved)throw new ResponseStatusException(HttpStatus.CONFLICT,
-   "Publication refusée : toutes les évaluations de la classe doivent être approuvées ("+approved+"/"+expected+")");
   var existing=db.queryForObject("""
    SELECT count(DISTINCT pub.student_id) FROM term_evaluation_publication pub
    JOIN student_enrollment en ON en.student_id=pub.student_id
@@ -114,12 +103,6 @@ public class PublicationController {
    """,p,Long.class);
   if(existing!=null && existing>0)throw new ResponseStatusException(HttpStatus.CONFLICT,
    "Publication déjà effectuée pour au moins un élève de cette classe");
-  // Vérifie l'absence d'évaluations hors périmètre non approuvées avant toute insertion.
-  var incomplete=db.queryForObject("""
-   SELECT count(*) FROM term_student_evaluation e
-   WHERE e.campaign_id=:campaign AND e.class_group_id=:classId AND e.status<>'APPROVED'
-   """,p,Long.class);
-  if(incomplete!=null && incomplete>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Des évaluations de la classe ne sont pas approuvées");
   int published=0;
   for(var student:students){
    publishStudent(campaignId,((Number)student.get("student_id")).longValue());
@@ -131,55 +114,6 @@ public class PublicationController {
  // Publication individuelle désactivée : seule la publication atomique par classe est exposée.
  private Map<String,Object> publishStudent(Long campaignId,Long studentId){
   var params=new MapSqlParameterSource().addValue("campaign",campaignId).addValue("student",studentId);
-  var rows=db.queryForList("""
-   SELECT e.id,e.subject_id,e.teacher_id,e.class_group_id,e.observation,e.difficulties,e.recommendations,
-    COALESCE((SELECT jsonb_agg(jsonb_build_object('criterion',c.code,'section',c.section,
-      'option',o.code,'optionAr',o.label_ar,'optionFr',o.label_fr,'text',a.free_text))
-     FROM term_evaluation_answer a JOIN term_evaluation_criterion c ON c.id=a.criterion_id
-     LEFT JOIN term_evaluation_option o ON o.id=a.option_id WHERE a.evaluation_id=e.id),'[]'::jsonb)::text AS answers_json
-   FROM term_student_evaluation e
-   WHERE e.campaign_id=:campaign AND e.student_id=:student AND e.status='APPROVED'
-   ORDER BY e.subject_id,e.teacher_id
-   """,params);
-  if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT,"Aucune évaluation approuvée");
-  // Refuser une publication partielle : toutes les évaluations déjà saisies doivent être approuvées.
-  var incomplete=db.queryForObject("""
-   SELECT count(*) FROM term_student_evaluation
-   WHERE campaign_id=:campaign AND student_id=:student AND status<>'APPROVED'
-   """,params,Long.class);
-  if(incomplete!=null && incomplete>0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Évaluations non approuvées");
-  // Contrôle de complétude : une évaluation par élève / matière / enseignant attendu.
-  // Une évaluation jamais créée doit également bloquer la publication.
-  var missing=db.queryForObject("""
-   WITH expected AS (
-    SELECT DISTINCT a.teacher_id,a.subject_id,a.class_group_id
-    FROM term_evaluation_campaign c
-    JOIN student_enrollment en ON en.student_id=:student AND en.school_year_id=c.school_year_id AND en.status='ACTIVE'
-    JOIN teaching_assignment a ON a.school_year_id=c.school_year_id AND a.class_group_id=en.current_class_group_id
-      AND a.status='ACTIVE' AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
-    JOIN class_group cg ON cg.id=a.class_group_id JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id
-    WHERE c.id=:campaign AND (c.cycle_code IS NULL OR c.cycle_code=cy.code)
-      AND (NOT EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id)
-        OR EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id AND cc.class_group_id=a.class_group_id))
-   )
-   SELECT count(*) FROM expected x WHERE NOT EXISTS (
-    SELECT 1 FROM term_student_evaluation e WHERE e.campaign_id=:campaign AND e.student_id=:student
-     AND e.teacher_id=x.teacher_id AND e.subject_id=x.subject_id AND e.class_group_id=x.class_group_id AND e.status='APPROVED')
-   """,params,Long.class);
-  if(missing==null || missing>0)throw new ResponseStatusException(HttpStatus.CONFLICT,
-   "Publication impossible : "+missing+" évaluation(s) attendue(s) manquante(s) ou non approuvée(s)");
-  var totalExpected=db.queryForObject("""
-   SELECT count(DISTINCT (a.teacher_id,a.subject_id,a.class_group_id))
-   FROM term_evaluation_campaign c JOIN student_enrollment en ON en.student_id=:student
-    AND en.school_year_id=c.school_year_id AND en.status='ACTIVE'
-   JOIN teaching_assignment a ON a.school_year_id=c.school_year_id AND a.class_group_id=en.current_class_group_id
-    AND a.status='ACTIVE' AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
-   JOIN class_group cg ON cg.id=a.class_group_id JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id
-   WHERE c.id=:campaign AND (c.cycle_code IS NULL OR c.cycle_code=cy.code)
-    AND (NOT EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id)
-     OR EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id AND cc.class_group_id=a.class_group_id))
-   """,params,Long.class);
-  if(totalExpected==null || totalExpected==0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Aucune affectation attendue pour cet élève");
   // Une publication ne doit jamais contenir des noms de matières ou d'élève manquants.
   var invalid=db.queryForObject("""
    SELECT count(*) FROM term_student_evaluation e

@@ -1,5 +1,8 @@
 package com.ecole.gestion_scolaire.termevaluation;
 
+import com.ecole.gestion_scolaire.pedagogy.reports.StatisticsTablePdf;
+import org.springframework.http.ResponseEntity;
+import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -137,4 +140,12 @@ public class AdminEvaluationStatisticsController {
    "student_id,student_name,evaluation_id,evaluation_status,started_at,updated_at FROM workload "+FILTERS+
    " ORDER BY teacher_name,class_name,subject_name,student_name",params(campaignId,teacherId,classGroupId,subjectId,levelId,status));
  }
+ @GetMapping("/pdf")
+ @org.springframework.transaction.annotation.Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+ public ResponseEntity<byte[]> pdf(@PathVariable Long campaignId,@RequestParam(required=false) Long teacherId,@RequestParam(required=false) Long classGroupId,@RequestParam(required=false) Long subjectId,@RequestParam(required=false) Long levelId,@RequestParam(required=false) String status)throws IOException{
+ var s=summary(campaignId,teacherId,classGroupId,subjectId,levelId,status);
+ var rows=assignments(campaignId,teacherId,classGroupId,subjectId,levelId,status).stream().map(r->StatisticsTablePdf.row(r,"class_name","teacher_name","subject_name","expected_count","completed_count","pending_count","completion_percent")).toList();
+ return StatisticsTablePdf.response("statistiques-trimestrielles.pdf","Suivi des évaluations trimestrielles","Campagne : "+campaignId+" | Classe : "+Objects.toString(classGroupId,"Toutes")+" | Enseignant : "+Objects.toString(teacherId,"Tous")+" | Matière : "+Objects.toString(subjectId,"Toutes")+" | Niveau : "+Objects.toString(levelId,"Tous")+" | Statut : "+Objects.toString(status,"Tous"),"Attendues : "+s.get("expected_count")+" | Terminées : "+s.get("completed_count")+" | En attente : "+s.get("pending_count"),new String[]{"Classe","Enseignant","Matière","Attendues","Terminées","En attente","%"},new float[]{100,200,170,75,75,95,63},rows);
+ }
+
 }
