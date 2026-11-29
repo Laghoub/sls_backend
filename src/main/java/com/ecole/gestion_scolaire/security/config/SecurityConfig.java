@@ -65,7 +65,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             SecurityContextRepository securityContextRepository,
-            DaoAuthenticationProvider authenticationProvider
+            DaoAuthenticationProvider authenticationProvider,
+            com.ecole.gestion_scolaire.identity.repository.UserAccountRepository accounts
     ) throws Exception {
 
         CookieCsrfTokenRepository csrfTokenRepository =
@@ -110,6 +111,7 @@ public class SecurityConfig {
                         CsrfFilter.class
                 )
 
+                .addFilterAfter(new com.ecole.gestion_scolaire.security.filter.AccountStatusFilter(accounts), SecurityContextHolderFilter.class)
                 .addFilterAfter(
                         passwordChangeRequiredFilter,
                         SecurityContextHolderFilter.class
