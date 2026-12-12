@@ -102,7 +102,8 @@ public class SecurityConfig {
                                         "/api/auth/login",
                                         "/api/auth/password-reset/**",
                                         "/api/account-activation/public/**",
-                                        "/api/website/public/**"
+                                        "/api/website/public/**",
+                                        "/api/temporary-quiz/public/**"
                                 )
                 )
 
@@ -133,7 +134,8 @@ public class SecurityConfig {
                                         "/api/auth/login",
                                         "/api/auth/password-reset/**",
                                         "/api/account-activation/public/**",
-                                        "/api/website/public/**"
+                                        "/api/website/public/**",
+                                        "/api/temporary-quiz/public/**"
                                 )
                                 .permitAll()
 
