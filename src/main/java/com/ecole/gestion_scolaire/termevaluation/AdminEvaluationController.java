@@ -157,7 +157,7 @@ public class AdminEvaluationController {
     FROM teaching_assignment a JOIN term_evaluation_campaign c ON c.school_year_id=a.school_year_id
     JOIN class_group cg ON cg.id=a.class_group_id
     JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id
-    WHERE c.id=:campaign AND a.status='ACTIVE' AND a.start_date<=c.evaluation_to
+    WHERE c.id=:campaign AND a.status IN ('ACTIVE','ENDED') AND a.start_date<=c.evaluation_to
       AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
       AND (c.cycle_code IS NULL OR c.cycle_code=cy.code)
       AND (NOT EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id)
