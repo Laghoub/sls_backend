@@ -20,7 +20,7 @@ public class PublicationController {
    JOIN student_enrollment en ON en.school_year_id=c.school_year_id
     AND en.current_class_group_id=cg.id AND en.status='ACTIVE'
    JOIN teaching_assignment a ON a.school_year_id=c.school_year_id
-    AND a.class_group_id=cg.id AND a.status='ACTIVE'
+    AND a.class_group_id=cg.id AND a.status IN ('ACTIVE','ENDED')
     AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
    WHERE c.id=:campaign AND cg.id=:classId
     AND (c.cycle_code IS NULL OR c.cycle_code=cy.code)
@@ -39,8 +39,8 @@ public class PublicationController {
    SELECT cg.id AS class_group_id,cg.name AS class_name,
     (SELECT count(DISTINCT en.student_id) FROM student_enrollment en
      WHERE en.school_year_id=c.school_year_id AND en.current_class_group_id=cg.id AND en.status='ACTIVE') AS student_count,
-    (SELECT count(*) FROM teaching_assignment a WHERE a.school_year_id=c.school_year_id AND a.class_group_id=cg.id
-     AND a.status='ACTIVE' AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)) AS assignment_count,
+    (SELECT count(DISTINCT (a.teacher_id,a.subject_id)) FROM teaching_assignment a WHERE a.school_year_id=c.school_year_id AND a.class_group_id=cg.id
+     AND a.status IN ('ACTIVE','ENDED') AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)) AS assignment_count,
     (SELECT count(*) FROM term_evaluation_publication pub JOIN student_enrollment en ON en.student_id=pub.student_id
      WHERE pub.campaign_id=c.id AND en.school_year_id=c.school_year_id AND en.current_class_group_id=cg.id
       AND en.status='ACTIVE') AS publication_count

@@ -24,7 +24,7 @@ public class AdminGradeStatisticsController {
  WITH assignments AS (
  SELECT a.id,a.teacher_id,a.subject_id,a.class_group_id
  FROM teaching_assignment a
- WHERE a.school_year_id=:year AND a.status='ACTIVE'
+ WHERE a.school_year_id=:year AND a.status IN ('ACTIVE','ENDED')
  AND a.start_date<=:endDate AND (a.end_date IS NULL OR a.end_date>=:startDate)
  ), expected AS (
  SELECT DISTINCT a.teacher_id,a.subject_id,a.class_group_id,en.student_id,

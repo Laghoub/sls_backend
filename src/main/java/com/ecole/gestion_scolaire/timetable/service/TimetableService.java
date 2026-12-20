@@ -159,7 +159,7 @@ public class TimetableService {
     }
 
     private TeachingAssignment getAssignment(Long id) {
-        var a = assignments.findById(id)
+        var a = assignments.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Affectation pédagogique introuvable"));
         if (a.getStatus() != AssignmentStatus.ACTIVE) {
             throw new BusinessRuleException("L'affectation pédagogique sélectionnée n'est plus active.");

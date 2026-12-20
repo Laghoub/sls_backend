@@ -32,7 +32,7 @@ public class AdminEvaluationStatisticsController {
      CONCAT_WS(' ', sp.first_name, sp.last_name) AS student_name
    FROM term_evaluation_campaign c
    JOIN teaching_assignment a ON a.school_year_id=c.school_year_id
-    AND a.status='ACTIVE' AND a.start_date<=c.evaluation_to
+    AND a.status IN ('ACTIVE','ENDED') AND a.start_date<=c.evaluation_to
     AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
    JOIN class_group cg ON cg.id=a.class_group_id AND cg.school_year_id=c.school_year_id
    JOIN level lvl ON lvl.id=cg.level_id
