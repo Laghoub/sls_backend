@@ -103,7 +103,8 @@ public class SecurityConfig {
                                         "/api/auth/password-reset/**",
                                         "/api/account-activation/public/**",
                                         "/api/website/public/**",
-                                        "/api/temporary-quiz/public/**"
+                                        "/api/temporary-quiz/public/**",
+                                        "/api/excellence/public/**"
                                 )
                 )
 
@@ -135,10 +136,13 @@ public class SecurityConfig {
                                         "/api/auth/password-reset/**",
                                         "/api/account-activation/public/**",
                                         "/api/website/public/**",
-                                        "/api/temporary-quiz/public/**"
+                                        "/api/temporary-quiz/public/**",
+                                        "/api/excellence/public/**"
                                 )
                                 .permitAll()
 
+                                .requestMatchers("/api/excellence/admin/**").hasRole("ADMIN")
+                                .requestMatchers("/api/excellence/teacher/**").hasRole("ENSEIGNANT")
                                 .anyRequest()
                                 .authenticated()
                 )
