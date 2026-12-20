@@ -23,7 +23,7 @@ public class AuditInterceptor implements HandlerInterceptor {
  }
  @Override public void afterCompletion(HttpServletRequest req,HttpServletResponse res,Object handler,Exception ex){
   String m=req.getMethod(); if(!("POST".equals(m)||"PUT".equals(m)||"PATCH".equals(m)||"DELETE".equals(m))) return;
-  String path=req.getRequestURI(); if(path.startsWith("/api/audit")) return;
+  String path=req.getRequestURI(); if(path.startsWith("/api/audit") || path.startsWith("/api/excellence/public/") || path.startsWith("/api/excellence/teacher/")) return;
   SecurityUser u=(SecurityUser)req.getAttribute(AUDIT_USER_ATTR);
   if(u==null){Authentication a=SecurityContextHolder.getContext().getAuthentication(); if(a!=null&&a.getPrincipal() instanceof SecurityUser su)u=su;}
   String module=module(path), action=action(m,path), entityId=lastNumeric(path), entityType=entityType(path);
