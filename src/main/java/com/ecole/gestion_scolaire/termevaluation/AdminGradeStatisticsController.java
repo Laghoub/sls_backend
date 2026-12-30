@@ -32,7 +32,7 @@ public class AdminGradeStatisticsController {
  FROM assignments a JOIN class_group cg ON cg.id=a.class_group_id
  JOIN subject su ON su.id=a.subject_id JOIN teacher t ON t.id=a.teacher_id
  JOIN employee emp ON emp.id=t.employee_id JOIN person p ON p.id=emp.person_id
- JOIN student_enrollment en ON en.current_class_group_id=a.class_group_id
+ JOIN pedagogical_class_roster en ON en.current_class_group_id=a.class_group_id
  AND en.school_year_id=:year AND en.status='ACTIVE'
  WHERE (CAST(:classId AS BIGINT) IS NULL OR a.class_group_id=:classId)
  AND (CAST(:teacherId AS BIGINT) IS NULL OR a.teacher_id=:teacherId)

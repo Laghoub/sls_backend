@@ -37,7 +37,7 @@ public class AdminEvaluationStatisticsController {
    JOIN class_group cg ON cg.id=a.class_group_id AND cg.school_year_id=c.school_year_id
    JOIN level lvl ON lvl.id=cg.level_id
    JOIN cycle cyc ON cyc.id=lvl.cycle_id
-   JOIN student_enrollment en ON en.school_year_id=c.school_year_id
+   JOIN pedagogical_class_roster en ON en.school_year_id=c.school_year_id
     AND en.current_class_group_id=a.class_group_id AND en.status='ACTIVE'
    JOIN student st ON st.id=en.student_id
    JOIN person sp ON sp.id=st.person_id

@@ -28,12 +28,12 @@ public class PedagogyListsService {
         String sql = "SELECT s.id AS student_id, s.student_number AS matricule, p.last_name AS nom, " +
                 "p.first_name AS prenom, p.birth_date AS date_naissance, cg.id AS classe_id, " +
                 "cg.name AS classe, cy.id AS cycle_id, cy.name AS cycle, sy.label AS annee_scolaire " +
-                "FROM student_enrollment se JOIN student s ON s.id=se.student_id " +
+                "FROM pedagogical_class_roster se JOIN student s ON s.id=se.student_id " +
                 "JOIN person p ON p.id=s.person_id JOIN school_year sy ON sy.id=se.school_year_id " +
                 "JOIN class_group cg ON cg.id=se.current_class_group_id " +
                 "JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id " +
-                "JOIN registration_case rc ON rc.student_id=s.id AND rc.school_year_id=se.school_year_id " +
-                "WHERE se.status='ACTIVE' AND rc.status='FINALISE' " +
+                "LEFT JOIN registration_case rc ON rc.student_id=s.id AND rc.school_year_id=se.school_year_id " +
+                "WHERE se.status='ACTIVE' AND (se.provisional OR rc.status='FINALISE') " +
                 "AND se.school_year_id=COALESCE(:yearId, (SELECT id FROM school_year WHERE status='ACTIVE' ORDER BY start_date DESC LIMIT 1)) " +
                 filters(cycleId, classId, null) + " ORDER BY cy.display_order, l.display_order, cg.name, p.last_name, p.first_name, s.id";
         return jdbc.queryForList(sql, params(yearId,cycleId,classId,null));

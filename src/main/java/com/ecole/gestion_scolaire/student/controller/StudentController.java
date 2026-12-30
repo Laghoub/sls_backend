@@ -34,7 +34,7 @@ public class StudentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAuthority('ELEVE_MODIFIER')")
+    @PreAuthorize("hasAuthority('ELEVE_MODIFIER') and (#p1 == null or #p1.person() == null or hasAuthority('PERSONNE_MODIFIER'))")
     public StudentResponse update(@PathVariable Long id, @Valid @RequestBody StudentUpdateRequest r) {
         return service.update(id, r);
     }

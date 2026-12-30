@@ -50,6 +50,7 @@ public class RegistrationCaseService {
         if (repo.existsByStudentIdAndSchoolYearId(r.studentId(), r.schoolYearId()))
             throw new RegistrationValidationException("Un dossier existe déjà pour cet élève et cette année scolaire.");
         var s = students.findById(r.studentId()).orElseThrow(() -> new RegistrationValidationException("Élève introuvable : " + r.studentId()));
+        if ("MERGED_PEDAGOGICAL".equals(s.getStatus())) throw new RegistrationValidationException("Ce profil a été rapproché. Sélectionnez le dossier élève conservé.");
         var g = guardians.findById(r.guardianId()).orElseThrow(() -> new RegistrationValidationException("Responsable introuvable : " + r.guardianId()));
         RegistrationCase x = new RegistrationCase();
         x.setSchoolYearId(r.schoolYearId());

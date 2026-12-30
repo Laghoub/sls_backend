@@ -75,6 +75,8 @@ public class StudentEnrollmentService {
             RegistrationCase registration,
             StudentEnrollmentCreateRequest request
     ) {
+        // Synchroniser avec une activation pedagogique provisoire du meme eleve.
+        repo.lockStudentForEnrollment(registration.getStudent().getId());
         if (repo.existsByStudentIdAndSchoolYearId(
                 registration.getStudent().getId(),
                 registration.getSchoolYearId()
@@ -90,6 +92,10 @@ public class StudentEnrollmentService {
                 registration.getSchoolYearId(),
                 registration.getRequestedLevelId()
         );
+
+        if (repo.hasProvisionalOtherClass(registration.getStudent().getId(),registration.getSchoolYearId(),request.classGroupId())) {
+            throw new RegistrationValidationException("La classe sélectionnée diffère de l’inscription pédagogique provisoire. Vérifiez le dossier ou retirez explicitement la scolarisation provisoire avant de changer de classe.");
+        }
 
         var enrollment = new StudentEnrollment();
         enrollment.setStudent(registration.getStudent());
