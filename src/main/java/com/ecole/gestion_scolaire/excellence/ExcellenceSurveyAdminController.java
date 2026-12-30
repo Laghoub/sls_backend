@@ -21,18 +21,21 @@ public class ExcellenceSurveyAdminController {
     }
     @GetMapping
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_CONSULTER', 'EXCELLENCE_CAMPAGNES_GERER', 'EXCELLENCE_CODE_ENQUETE_CONSULTER', 'EXCELLENCE_CODE_ENQUETE_GERER')")
     public ResponseEntity<Map<String,Object>> status(@PathVariable long id){
         support.campaign(id,"");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(access.status(id));
     }
     @PostMapping
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODE_ENQUETE_GERER')")
     public ResponseEntity<Map<String,Object>> generate(@PathVariable long id){
         mutable(support.campaign(id,"FOR UPDATE"));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(access.generate(id));
     }
     @PostMapping("/revoke")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODE_ENQUETE_GERER')")
     public Map<String,Object> revoke(@PathVariable long id){
         mutable(support.campaign(id,"FOR UPDATE"));
         access.revoke(id);

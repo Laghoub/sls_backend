@@ -20,6 +20,7 @@ public class ExcellenceResultsController {
 
     @GetMapping("/statistics")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_STATISTIQUES_CONSULTER')")
     public Map<String,Object> statistics(@PathVariable long id,@RequestParam(required=false) String cycleCode,
                                         @RequestParam(required=false) Long classId) {
         support.campaign(id,"");if(cycleCode!=null)cycle(cycleCode);
@@ -84,6 +85,7 @@ public class ExcellenceResultsController {
     private List<Map<String,Object>> teacherRanking(Campaign c) { return db.queryForList(TEACHER_RANKING,c.id(),c.minRatings()); }
     @GetMapping("/teacher-ranking")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CLASSEMENT_CONSULTER', 'EXCELLENCE_RESULTATS_PUBLIER')")
     public List<Map<String,Object>> teacherRanking(@PathVariable long id) { return teacherRanking(support.campaign(id,"")); }
 
     private static final String VOTE_RANKING = """
@@ -98,6 +100,7 @@ public class ExcellenceResultsController {
     private List<Map<String,Object>> voteRanking(long id) { return db.queryForList(VOTE_RANKING,id); }
     @GetMapping("/vote-results")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_VOTES_CONSULTER', 'EXCELLENCE_RESULTATS_PUBLIER')")
     public Map<String,Object> voteResults(@PathVariable long id) {
         support.campaign(id,"");
         var participation=db.queryForList("""
@@ -110,6 +113,7 @@ public class ExcellenceResultsController {
     }
     @GetMapping("/comments")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_COMMENTAIRES_CONSULTER')")
     public Map<String,Object> comments(@PathVariable long id,@RequestParam(required=false) String cycleCode,
             @RequestParam(required=false) Long classId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="15") int size,
             @RequestParam(required=false) Long teacherId,@RequestParam(required=false) Long subjectId,
@@ -152,6 +156,7 @@ public class ExcellenceResultsController {
     }
 
     /** Administrative export only, same anonymous and minimum-response predicate as the page. */
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_COMMENTAIRES_CONSULTER') and @administrativeModuleAccess.any(authentication, 'EXCELLENCE_ENQUETE_EXPORTER')")
     public List<Map<String,Object>> allCommentsForExport(long id,String cycleCode,Long classId,Long teacherId,Long subjectId,String category,String search){
         Campaign c=support.campaign(id,"");
         var query=commentQuery(id,c.minRatings(),cycleCode,classId,teacherId,subjectId,category,search);
@@ -159,6 +164,7 @@ public class ExcellenceResultsController {
     }
 
     /** Source-level compatibility with older internal callers. */
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_COMMENTAIRES_CONSULTER')")
     public Map<String,Object> comments(long id,String cycleCode,Long classId,int page,int size){
         return comments(id,cycleCode,classId,page,size,null,null,null,null);
     }
@@ -169,11 +175,13 @@ public class ExcellenceResultsController {
     private record Winner(String kind,String cycle,String name,String detail,int position) {}
     @GetMapping("/winners")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_RESULTATS_PUBLIER', 'EXCELLENCE_DIPLOMES_CONSULTER', 'EXCELLENCE_DIPLOMES_EXPORTER')")
     public List<Map<String,Object>> winners(@PathVariable long id) {
         support.campaign(id,"");return db.queryForList("SELECT kind,cycle_code,display_name,detail,podium_position AS position FROM excellence_winner WHERE campaign_id=? ORDER BY kind,cycle_code,podium_position",id);
     }
     @GetMapping("/certificate")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_DIPLOMES_EXPORTER')")
     public ResponseEntity<byte[]> certificate(@PathVariable long id,@RequestParam String kind,@RequestParam String cycleCode,
                                                 @RequestParam(defaultValue="ar") String language,
                                                 @RequestParam(defaultValue="1") int position) throws IOException {
@@ -192,6 +200,7 @@ public class ExcellenceResultsController {
     // Once validated, the list is immutable and the public endpoint reveals only the authorized winners.
     @PostMapping("/publish")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_RESULTATS_PUBLIER')")
     public Map<String,Object> publish(@PathVariable long id,@RequestBody List<Selection> selections) {
         Campaign c=support.campaign(id,"FOR UPDATE");ended(c);
         valid(selections!=null&&!selections.isEmpty()&&selections.size()<=21,"INVALID_WINNERS");

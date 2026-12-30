@@ -141,7 +141,7 @@ public class SecurityConfig {
                                 )
                                 .permitAll()
 
-                                .requestMatchers("/api/excellence/admin/**").hasRole("ADMIN")
+                                .requestMatchers("/api/excellence/admin/**", "/api/digitization/admin/**").authenticated()
                                 .requestMatchers("/api/excellence/teacher/**").hasRole("ENSEIGNANT")
                                 .anyRequest()
                                 .authenticated()

@@ -19,6 +19,7 @@ public class ExcellenceSurveyExportController {
     }
     @GetMapping("/comments/pdf")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_COMMENTAIRES_CONSULTER') and @administrativeModuleAccess.any(authentication, 'EXCELLENCE_ENQUETE_EXPORTER')")
     public ResponseEntity<byte[]> commentsPdf(@PathVariable long id,@RequestParam(required=false) String cycleCode,
             @RequestParam(required=false) Long classId,@RequestParam(required=false) Long teacherId,
             @RequestParam(required=false) Long subjectId,@RequestParam(required=false) String category,
@@ -30,6 +31,7 @@ public class ExcellenceSurveyExportController {
     }
     @GetMapping("/survey-analysis/pdf")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_STATISTIQUES_CONSULTER') and @administrativeModuleAccess.any(authentication, 'EXCELLENCE_ENQUETE_EXPORTER')")
     public ResponseEntity<byte[]> statisticsPdf(@PathVariable long id,@RequestParam(required=false) String cycleCode,
             @RequestParam(required=false) Long classId,@RequestParam(required=false) Long teacherId,
             @RequestParam(required=false) Long subjectId,@RequestParam(required=false) String category,

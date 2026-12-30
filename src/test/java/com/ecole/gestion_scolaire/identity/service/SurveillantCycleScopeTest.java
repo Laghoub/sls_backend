@@ -19,15 +19,15 @@ class SurveillantCycleScopeTest {
     @AfterEach void cleanup() { SecurityContextHolder.clearContext(); }
     @Test void lyceeCannotAccessCollege() {
         login("ROLE_SURVEILLANT_LYCEE");
-        assertEquals("LYCEE", scope.restrictedCycle());
-        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("COLLEGE"));
-        assertDoesNotThrow(() -> scope.assertCycle("LYCEE"));
+        assertEquals("LY", scope.restrictedCycle());
+        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("CO"));
+        assertDoesNotThrow(() -> scope.assertCycle("LY"));
     }
     @Test void primaireAndCollegeAreSeparated() {
         login("ROLE_SURVEILLANT_PRIMAIRE");
-        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("COLLEGE"));
+        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("CO"));
         login("ROLE_SURVEILLANT_COLLEGE");
-        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("PRIMAIRE"));
+        assertThrows(AccessDeniedException.class, () -> scope.assertCycle("PR"));
     }
     @Test void ambiguousSurveillanceIsDenied() {
         login("ROLE_SURVEILLANT_LYCEE", "ROLE_SURVEILLANT_COLLEGE");

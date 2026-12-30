@@ -129,6 +129,7 @@ public class ExcellenceSurveyAnalyticsController {
 
     @GetMapping("/filters")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_STATISTIQUES_CONSULTER', 'EXCELLENCE_COMMENTAIRES_CONSULTER')")
     public ResponseEntity<Map<String,Object>> filters(@PathVariable long id){
         Campaign c=support.campaign(id,"");
         var classes=db.queryForList("""
@@ -153,6 +154,7 @@ public class ExcellenceSurveyAnalyticsController {
 
     @GetMapping
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_STATISTIQUES_CONSULTER')")
     public ResponseEntity<Map<String,Object>> analyze(@PathVariable long id,
         @RequestParam(required=false) String cycleCode,@RequestParam(required=false) Long classId,
         @RequestParam(required=false) Long teacherId,@RequestParam(required=false) Long subjectId,

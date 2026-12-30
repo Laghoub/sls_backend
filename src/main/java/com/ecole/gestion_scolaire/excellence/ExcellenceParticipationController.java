@@ -68,6 +68,7 @@ public class ExcellenceParticipationController {
     }
     @GetMapping("/teacher-participation")
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_PARTICIPATION_CONSULTER')")
     public ResponseEntity<Map<String,Object>> participation(@PathVariable long id,@RequestParam(required=false) String cycleCode,
             @RequestParam(required=false) Boolean voted,@RequestParam(required=false) String query,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="15") int size) {

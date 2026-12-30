@@ -25,6 +25,7 @@ public class ExcellenceAdminController {
 
     @GetMapping("/campaigns")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_CONSULTER', 'EXCELLENCE_CAMPAGNES_GERER', 'EXCELLENCE_STATISTIQUES_CONSULTER', 'EXCELLENCE_COMMENTAIRES_CONSULTER', 'EXCELLENCE_CLASSEMENT_CONSULTER', 'EXCELLENCE_CANDIDATS_CONSULTER', 'EXCELLENCE_CANDIDATS_GERER', 'EXCELLENCE_CODES_VOTE_CONSULTER', 'EXCELLENCE_CODES_VOTE_GERER', 'EXCELLENCE_CODE_ENQUETE_CONSULTER', 'EXCELLENCE_CODE_ENQUETE_GERER', 'EXCELLENCE_PARTICIPATION_CONSULTER', 'EXCELLENCE_VOTES_CONSULTER', 'EXCELLENCE_RESULTATS_PUBLIER', 'EXCELLENCE_DIPLOMES_CONSULTER', 'EXCELLENCE_DIPLOMES_EXPORTER')")
     public List<Map<String,Object>> campaigns() {
         return db.queryForList("SELECT c.*,sy.label AS school_year FROM excellence_campaign c JOIN school_year sy ON sy.id=c.school_year_id ORDER BY c.id DESC");
     }
@@ -42,6 +43,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_GERER')")
     public Campaign create(@RequestBody Configuration r) {
         Settings s=settings(r,null);
         valid(r.schoolYearId()!=null&&support.exists("SELECT EXISTS(SELECT 1 FROM school_year WHERE id=?)",r.schoolYearId()),"INVALID_SCHOOL_YEAR");
@@ -53,6 +55,7 @@ public class ExcellenceAdminController {
     }
     @PutMapping("/campaigns/{id}")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_GERER')")
     public Campaign update(@PathVariable long id,@RequestBody Configuration r) {
         Campaign c=support.campaign(id,"FOR UPDATE");draft(c);
         Settings s=settings(r,c);
@@ -93,6 +96,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns/{id}/refresh-classes")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_GERER')")
     public Map<String,Object> refresh(@PathVariable long id) {
         Campaign c=support.campaign(id,"FOR UPDATE");draft(c);
         snapshot(c);
@@ -101,6 +105,7 @@ public class ExcellenceAdminController {
     }
     @GetMapping("/campaigns/{id}/classes")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_CONSULTER', 'EXCELLENCE_CAMPAGNES_GERER')")
     public List<Map<String,Object>> classes(@PathVariable long id) {
         support.campaign(id,"");
         return db.queryForList("""
@@ -111,6 +116,7 @@ public class ExcellenceAdminController {
     }
     @GetMapping("/campaigns/{id}/classes/{classId}/questions")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_CONSULTER', 'EXCELLENCE_CAMPAGNES_GERER')")
     public List<Map<String,Object>> classQuestions(@PathVariable long id,@PathVariable long classId) {
         support.campaign(id,"");
         require(support.exists("SELECT EXISTS(SELECT 1 FROM excellence_class WHERE campaign_id=? AND class_id=?)",id,classId),HttpStatus.NOT_FOUND,"CLASS_NOT_FOUND");
@@ -118,6 +124,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns/{id}/open")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_GERER')")
     public Campaign openCampaign(@PathVariable long id) {
         Campaign c=support.campaign(id,"FOR UPDATE");draft(c);
         require(Instant.now().isBefore(c.closesAt().toInstant()),HttpStatus.CONFLICT,"CAMPAIGN_EXPIRED");
@@ -129,6 +136,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns/{id}/close")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CAMPAGNES_GERER')")
     public Campaign closeCampaign(@PathVariable long id) {
         Campaign c=support.campaign(id,"FOR UPDATE");
         require("OPEN".equals(c.state()),HttpStatus.CONFLICT,"CAMPAIGN_NOT_OPEN");
@@ -139,6 +147,7 @@ public class ExcellenceAdminController {
     // TXT / UTF-8 TSV files from the digitization system; input is never logged or committed to source control.
     @PostMapping("/campaigns/{id}/candidates/import")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CANDIDATS_GERER')")
     public Map<String,Object> importRoster(@PathVariable long id,@RequestBody RosterImport r) {
         draft(support.campaign(id,"FOR UPDATE"));
         valid(r!=null,"INVALID_ROSTER");String cycle=cycle(r.cycleCode());
@@ -173,6 +182,7 @@ public class ExcellenceAdminController {
     }
     @GetMapping("/campaigns/{id}/candidates")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CANDIDATS_CONSULTER', 'EXCELLENCE_CANDIDATS_GERER')")
     public Map<String,Object> candidates(@PathVariable long id,@RequestParam(required=false) String cycleCode,
         @RequestParam(required=false) String query,@RequestParam(defaultValue="false") boolean reviewOnly,
         @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="15") int size) {
@@ -188,6 +198,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns/{id}/candidates/review")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CANDIDATS_GERER')")
     public Map<String,Object> review(@PathVariable long id,@RequestBody List<CandidateDecision> decisions) {
         draft(support.campaign(id,"FOR UPDATE"));valid(decisions!=null&&!decisions.isEmpty()&&decisions.size()<=500,"INVALID_REVIEW");
         Set<UUID> seen=new HashSet<>();
@@ -200,6 +211,7 @@ public class ExcellenceAdminController {
 
     @GetMapping("/campaigns/{id}/teachers")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODES_VOTE_CONSULTER', 'EXCELLENCE_CODES_VOTE_GERER')")
     public List<Map<String,Object>> teachers(@PathVariable long id) {
         support.campaign(id,"");
         return db.queryForList("""
@@ -213,12 +225,14 @@ public class ExcellenceAdminController {
     }
     @GetMapping("/campaigns/{id}/voters")
     @Transactional(readOnly=true)
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODES_VOTE_CONSULTER', 'EXCELLENCE_CODES_VOTE_GERER')")
     public List<Map<String,Object>> voters(@PathVariable long id) {
         support.campaign(id,"");
         return db.queryForList("SELECT teacher_id,last_name,first_name,cycle_code,used,revoked,(code_hash IS NOT NULL) AS code_issued,vote_source FROM excellence_voter WHERE campaign_id=? ORDER BY last_name,first_name",id);
     }
     @PostMapping("/campaigns/{id}/codes")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODES_VOTE_GERER')")
     public ResponseEntity<List<Map<String,Object>>> codes(@PathVariable long id,@RequestBody List<CodeRequest> requests) {
         Campaign c=support.campaign(id,"FOR UPDATE");
         require(("DRAFT".equals(c.state())||"OPEN".equals(c.state()))&&Instant.now().isBefore(c.closesAt().toInstant()),HttpStatus.CONFLICT,"CAMPAIGN_CLOSED");
@@ -254,6 +268,7 @@ public class ExcellenceAdminController {
     }
     @PostMapping("/campaigns/{id}/voters/{teacherId}/revoke")
     @Transactional
+    @PreAuthorize("@administrativeModuleAccess.any(authentication, 'EXCELLENCE_CODES_VOTE_GERER')")
     public void revoke(@PathVariable long id,@PathVariable long teacherId) {
         Campaign c=support.campaign(id,"FOR UPDATE");
         require(("DRAFT".equals(c.state())||"OPEN".equals(c.state()))&&Instant.now().isBefore(c.closesAt().toInstant()),HttpStatus.CONFLICT,"CAMPAIGN_CLOSED");
