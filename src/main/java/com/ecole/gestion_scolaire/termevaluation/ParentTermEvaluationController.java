@@ -21,6 +21,8 @@ public class ParentTermEvaluationController {
    FROM term_evaluation_publication pub
    JOIN term_evaluation_campaign c ON c.id=pub.campaign_id
    WHERE pub.student_id=:student
+   AND (NOT EXISTS(SELECT 1 FROM provisional_pedagogical_enrollment pe WHERE pe.student_id=pub.student_id AND pe.school_year_id=c.school_year_id)
+    OR EXISTS(SELECT 1 FROM student_enrollment se WHERE se.student_id=pub.student_id AND se.school_year_id=c.school_year_id))
    AND EXISTS(SELECT 1 FROM student_guardian sg JOIN guardian g ON g.id=sg.guardian_id
     JOIN user_account u ON u.person_id=g.person_id
     WHERE sg.student_id=pub.student_id AND sg.active=TRUE AND u.username=:username
@@ -73,12 +75,19 @@ public class ParentTermEvaluationController {
 
  @GetMapping(value="/reports/{id}/pdf",produces=MediaType.APPLICATION_PDF_VALUE)
  @PreAuthorize("hasAuthority('EVALUATION_TRIMESTRIELLE_CONSULTER')")
- public ResponseEntity<byte[]> downloadPdf(@PathVariable Long id){
+ public ResponseEntity<byte[]> downloadPdf(@PathVariable Long id,@RequestParam(name="lang",defaultValue="fr") String lang){
+  if(!Set.of("fr","ar").contains(lang))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Langue non prise en charge");
   var p=new MapSqlParameterSource().addValue("id",id).addValue("username",username());
   var rows=db.queryForList("""
-   SELECT pub.snapshot::text AS snapshot_json,pub.student_id,pub.campaign_id,pub.version_number,pub.published_at
+   SELECT pub.snapshot::text AS snapshot_json,pub.student_id,pub.campaign_id,pub.version_number,pub.published_at,c.trimester,
+    nullif(btrim(concat_ws(' ',n.first_name_ar,n.last_name_ar)),'') AS student_name_ar
    FROM term_evaluation_publication pub
-   WHERE pub.id=:id AND EXISTS (
+   JOIN term_evaluation_campaign c ON c.id=pub.campaign_id
+   LEFT JOIN pedagogical_official_name n ON n.student_id=pub.student_id AND n.school_year_id=c.school_year_id
+   WHERE pub.id=:id
+   AND (NOT EXISTS(SELECT 1 FROM provisional_pedagogical_enrollment pe WHERE pe.student_id=pub.student_id AND pe.school_year_id=c.school_year_id)
+    OR EXISTS(SELECT 1 FROM student_enrollment se WHERE se.student_id=pub.student_id AND se.school_year_id=c.school_year_id))
+   AND EXISTS (
     SELECT 1 FROM student_guardian sg JOIN guardian g ON g.id=sg.guardian_id
     JOIN user_account u ON u.person_id=g.person_id
     WHERE sg.student_id=pub.student_id AND sg.active=TRUE AND u.username=:username
@@ -88,8 +97,8 @@ public class ParentTermEvaluationController {
   if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Rapport indisponible");
   var row=rows.get(0);
   try{
-   byte[] pdf=TermReportPdf.render((String)row.get("snapshot_json"),String.valueOf(row.get("published_at")));
-   String name="rapport-trimestriel-"+row.get("student_id")+"-"+row.get("campaign_id")+"-v"+row.get("version_number")+".pdf";
+   byte[] pdf=TermReportPdf.render((String)row.get("snapshot_json"),String.valueOf(row.get("published_at")),lang,Objects.toString(row.get("student_name_ar"),""),Objects.toString(row.get("trimester"),""));
+   String name="rapport-trimestriel-"+row.get("student_id")+"-"+row.get("campaign_id")+"-v"+row.get("version_number")+("ar".equals(lang)?"-ar":"")+".pdf";
    return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+name+"\"")
     .cacheControl(CacheControl.noStore()).contentLength(pdf.length).body(pdf);
   }catch(java.io.IOException e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Impossible de générer le PDF",e);}

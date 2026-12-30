@@ -17,7 +17,7 @@ public class PublicationController {
    FROM term_evaluation_campaign c
    JOIN class_group cg ON cg.school_year_id=c.school_year_id
    JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id
-   JOIN student_enrollment en ON en.school_year_id=c.school_year_id
+   JOIN pedagogical_class_roster en ON en.school_year_id=c.school_year_id
     AND en.current_class_group_id=cg.id AND en.status='ACTIVE'
    JOIN teaching_assignment a ON a.school_year_id=c.school_year_id
     AND a.class_group_id=cg.id AND a.status IN ('ACTIVE','ENDED')
@@ -37,11 +37,11 @@ public class PublicationController {
    throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Campagne introuvable");
   var classRows=db.queryForList("""
    SELECT cg.id AS class_group_id,cg.name AS class_name,
-    (SELECT count(DISTINCT en.student_id) FROM student_enrollment en
+    (SELECT count(DISTINCT en.student_id) FROM pedagogical_class_roster en
      WHERE en.school_year_id=c.school_year_id AND en.current_class_group_id=cg.id AND en.status='ACTIVE') AS student_count,
     (SELECT count(DISTINCT (a.teacher_id,a.subject_id)) FROM teaching_assignment a WHERE a.school_year_id=c.school_year_id AND a.class_group_id=cg.id
      AND a.status IN ('ACTIVE','ENDED') AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)) AS assignment_count,
-    (SELECT count(*) FROM term_evaluation_publication pub JOIN student_enrollment en ON en.student_id=pub.student_id
+    (SELECT count(DISTINCT pub.student_id) FROM term_evaluation_publication pub JOIN pedagogical_class_roster en ON en.student_id=pub.student_id
      WHERE pub.campaign_id=c.id AND en.school_year_id=c.school_year_id AND en.current_class_group_id=cg.id
       AND en.status='ACTIVE') AS publication_count
    FROM term_evaluation_campaign c JOIN class_group cg ON cg.school_year_id=c.school_year_id
@@ -69,7 +69,7 @@ public class PublicationController {
    row.put("approved_count",approved);
    row.put("approval_percent",expected==0?0:Math.round(approved*1000.0/expected)/10.0);
    row.put("publication_status",isPublished?(publicationCount==studentCount?"PUBLISHED":"PARTIALLY_PUBLISHED"):"NOT_PUBLISHED");
-   row.put("can_publish",studentCount>0 && !isPublished);
+   row.put("can_publish",studentCount>publicationCount);
   }
   return classRows;
  }
@@ -84,7 +84,7 @@ public class PublicationController {
   var campaign=db.queryForList("SELECT id FROM term_evaluation_campaign WHERE id=:campaign FOR UPDATE",p);
   if(campaign.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Campagne introuvable");
   var students=db.queryForList("""
-   SELECT DISTINCT en.student_id FROM student_enrollment en
+   SELECT DISTINCT en.student_id FROM pedagogical_class_roster en
    JOIN term_evaluation_campaign c ON c.school_year_id=en.school_year_id
    JOIN class_group cg ON cg.id=en.current_class_group_id
    JOIN level l ON l.id=cg.level_id JOIN cycle cy ON cy.id=l.cycle_id
@@ -95,19 +95,16 @@ public class PublicationController {
    ORDER BY en.student_id
    """,p);
   if(students.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT,"Classe sans élèves actifs ou hors campagne");
-  var existing=db.queryForObject("""
-   SELECT count(DISTINCT pub.student_id) FROM term_evaluation_publication pub
-   JOIN student_enrollment en ON en.student_id=pub.student_id
-   JOIN term_evaluation_campaign c ON c.school_year_id=en.school_year_id
-   WHERE c.id=:campaign AND pub.campaign_id=:campaign AND en.current_class_group_id=:classId AND en.status='ACTIVE'
-   """,p,Long.class);
-  if(existing!=null && existing>0)throw new ResponseStatusException(HttpStatus.CONFLICT,
-   "Publication déjà effectuée pour au moins un élève de cette classe");
+  // If pupils join a class after its first publication, only publish missing snapshots.
+  // Never replace an already published report.
   int published=0;
   for(var student:students){
-   publishStudent(campaignId,((Number)student.get("student_id")).longValue());
+   long studentId=((Number)student.get("student_id")).longValue();
+   if(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM term_evaluation_publication WHERE campaign_id=:campaign AND student_id=:student)",Map.of("campaign",campaignId,"student",studentId),Boolean.class)))continue;
+   publishStudent(campaignId,studentId);
    published++;
   }
+  if(published==0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Tous les rapports de cette classe sont déjà publiés.");
   return Map.of("campaignId",campaignId,"classGroupId",classId,"status","PUBLISHED","publishedCount",published);
  }
 
@@ -125,7 +122,7 @@ public class PublicationController {
   // Contrôler les métadonnées AVANT d'insérer une publication immuable.
   var identity=db.queryForMap("""
    SELECT nullif(btrim(concat_ws(' ',p.first_name,p.last_name)),'') AS student_name,
-     (SELECT nullif(btrim(cg.name),'') FROM student_enrollment en
+     (SELECT nullif(btrim(cg.name),'') FROM pedagogical_class_roster en
       JOIN class_group cg ON cg.id=en.current_class_group_id
       JOIN term_evaluation_campaign c ON c.school_year_id=en.school_year_id
       WHERE c.id=:campaign AND en.student_id=:student AND en.status='ACTIVE'
@@ -140,14 +137,25 @@ public class PublicationController {
    WITH payload AS (
     SELECT jsonb_build_object('campaignId',:campaign,'studentId',:student,
       'studentName',(SELECT concat(p.first_name,' ',p.last_name) FROM student st JOIN person p ON p.id=st.person_id WHERE st.id=:student),
-      'className',(SELECT cg.name FROM student_enrollment en JOIN class_group cg ON cg.id=en.current_class_group_id
+      'studentNameAr',(SELECT nullif(btrim(concat_ws(' ',n.first_name_ar,n.last_name_ar)),'') FROM pedagogical_official_name n
+       JOIN term_evaluation_campaign c ON c.school_year_id=n.school_year_id WHERE c.id=:campaign AND n.student_id=:student),
+      'trimester',(SELECT trimester FROM term_evaluation_campaign WHERE id=:campaign),
+      'className',(SELECT cg.name FROM pedagogical_class_roster en JOIN class_group cg ON cg.id=en.current_class_group_id
         JOIN term_evaluation_campaign c ON c.school_year_id=en.school_year_id WHERE c.id=:campaign AND en.student_id=:student AND en.status='ACTIVE' ORDER BY en.id DESC LIMIT 1),
       'evaluations',COALESCE((SELECT jsonb_agg(jsonb_build_object(
-       'subjectId',e.subject_id,'subjectName',su.name,'teacherId',e.teacher_id,
+       'subjectId',e.subject_id,'subjectName',su.name,
+       'subjectNameAr',(SELECT sr.subject_label FROM digitization_subject_ref sr
+         JOIN digitization_class dc ON dc.id=sr.external_class_id
+         JOIN teaching_assignment ta ON ta.id=sr.teaching_assignment_id
+         JOIN term_evaluation_campaign c ON c.id=e.campaign_id
+         WHERE dc.school_year_id=c.school_year_id AND dc.class_group_id=e.class_group_id
+          AND ta.school_year_id=c.school_year_id AND ta.class_group_id=e.class_group_id
+          AND ta.subject_id=e.subject_id AND sr.term=c.trimester ORDER BY sr.id LIMIT 1),
+       'teacherId',e.teacher_id,
        'teacherName',concat(tp.first_name,' ',tp.last_name),
        'observation',e.observation,'difficulties',e.difficulties,'recommendations',e.recommendations,
        'answers',(SELECT coalesce(jsonb_agg(jsonb_build_object('criterion',cr.code,'section',cr.section,
-         'label',cr.label_fr,'labelFr',cr.label_fr,'option',op.label_fr,'optionFr',op.label_fr,'optionAr',op.label_ar,'freeText',ans.free_text) ORDER BY cr.section,cr.sort_order),'[]'::jsonb)
+         'label',cr.label_fr,'labelFr',cr.label_fr,'labelAr',cr.label_ar,'option',op.label_fr,'optionFr',op.label_fr,'optionAr',op.label_ar,'freeText',ans.free_text) ORDER BY cr.section,cr.sort_order),'[]'::jsonb)
          FROM term_evaluation_answer ans JOIN term_evaluation_criterion cr ON cr.id=ans.criterion_id
          LEFT JOIN term_evaluation_option op ON op.id=ans.option_id WHERE ans.evaluation_id=e.id)) ORDER BY su.name)
        FROM term_student_evaluation e JOIN subject su ON su.id=e.subject_id

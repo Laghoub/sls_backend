@@ -164,7 +164,7 @@ public class AdminEvaluationController {
         OR EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id AND cc.class_group_id=a.class_group_id))
    ), expected AS (
     SELECT DISTINCT en.student_id,a.teacher_id,a.subject_id,a.class_group_id
-    FROM assignments a JOIN student_enrollment en ON en.school_year_id=a.school_year_id
+    FROM assignments a JOIN pedagogical_class_roster en ON en.school_year_id=a.school_year_id
      AND en.current_class_group_id=a.class_group_id AND en.status='ACTIVE'
    )
    SELECT x.class_group_id,cg.name AS class_name,x.teacher_id,

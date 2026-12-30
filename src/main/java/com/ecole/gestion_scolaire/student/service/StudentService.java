@@ -1,6 +1,7 @@
 package com.ecole.gestion_scolaire.student.service;
 
 import com.ecole.gestion_scolaire.identity.entity.Person;
+import com.ecole.gestion_scolaire.identity.dto.PersonUpdateRequest;
 import com.ecole.gestion_scolaire.identity.repository.PersonRepository;
 import com.ecole.gestion_scolaire.identity.service.PersonService;
 import com.ecole.gestion_scolaire.student.dto.*;
@@ -73,6 +74,21 @@ public class StudentService {
     ) {
 
         Student s = get(id);
+        if ("MERGED_PEDAGOGICAL".equals(s.getStatus()))
+            throw new BusinessRuleException("Ce profil a été rapproché d’un autre dossier élève.");
+        if (r.person()!=null) {
+            var p=r.person();
+            var existing=s.getPerson();
+            // The official identity remains linked to the same student. Do not silently
+            // invalidate published grades through a conflicting date of birth.
+            if (!Objects.equals(existing.getBirthDate(),p.birthDate()) &&
+                    repo.officialBirthDates(id).stream().anyMatch(d -> !Objects.equals(d,p.birthDate())))
+                throw new BusinessRuleException("La date de naissance ne correspond pas à la numérisation. Vérifiez le dossier officiel avant de la modifier.");
+            // The photo is not part of this form; preserve it even if omitted.
+            personService.update(existing.getId(),new PersonUpdateRequest(
+                    p.lastName(),p.firstName(),p.birthDate(),p.birthPlace(),p.nationality(),p.sex(),
+                    p.address(),p.phone(),p.secondaryPhone(),p.email(),existing.getPhotoReference()));
+        }
 
         s.setInitialAdmissionDate(
                 r.initialAdmissionDate()

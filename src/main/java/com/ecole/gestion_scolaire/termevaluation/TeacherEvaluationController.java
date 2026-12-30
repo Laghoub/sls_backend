@@ -61,7 +61,7 @@ class TeacherEvaluationService {
      AND a.class_group_id=:cls AND a.subject_id=:subject AND a.teacher_id=:teacher
      AND a.status='ACTIVE'
      AND a.start_date<=c.evaluation_to AND (a.end_date IS NULL OR a.end_date>=c.evaluation_from)
-    JOIN student_enrollment e ON e.school_year_id=c.school_year_id
+    JOIN pedagogical_class_roster e ON e.school_year_id=c.school_year_id
      AND e.current_class_group_id=:cls AND e.student_id=:student AND e.status='ACTIVE'
     JOIN class_group cg ON cg.id=:cls
     JOIN level lvl ON lvl.id=cg.level_id
@@ -110,15 +110,17 @@ class TeacherEvaluationService {
        OR EXISTS(SELECT 1 FROM term_evaluation_campaign_class cc WHERE cc.campaign_id=c.id AND cc.class_group_id=:cls)))
    """,p,Boolean.class)))throw forbidden();
   return db.queryForList("""
-   SELECT s.id AS student_id,p.first_name,p.last_name,
+   SELECT s.id AS student_id,coalesce(nullif(btrim(n.first_name_ar),''),p.first_name) AS first_name,
+    coalesce(nullif(btrim(n.last_name_ar),''),p.last_name) AS last_name,
     ev.id AS evaluation_id,ev.status AS evaluation_status
-   FROM student_enrollment e JOIN student s ON s.id=e.student_id
+   FROM pedagogical_class_roster e JOIN student s ON s.id=e.student_id
    JOIN person p ON p.id=s.person_id
+   LEFT JOIN pedagogical_official_name n ON n.student_id=s.id AND n.school_year_id=e.school_year_id
    JOIN term_evaluation_campaign c ON c.school_year_id=e.school_year_id
    LEFT JOIN term_student_evaluation ev ON ev.campaign_id=c.id AND ev.student_id=s.id
     AND ev.teacher_id=:teacher AND ev.class_group_id=:cls AND ev.subject_id=:subject
    WHERE c.id=:campaign AND e.current_class_group_id=:cls AND e.status='ACTIVE'
-   ORDER BY p.last_name,p.first_name
+   ORDER BY last_name,first_name,s.id
    """,p);
  }
  @Transactional(readOnly=true)

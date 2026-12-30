@@ -109,23 +109,58 @@ public class ExcellenceResultsController {
             "teacherParticipation",ExcellenceParticipationController.overview(db,id,null,null));
     }
     @GetMapping("/comments")
-    @Transactional(readOnly=true)
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Map<String,Object> comments(@PathVariable long id,@RequestParam(required=false) String cycleCode,
-            @RequestParam(required=false) Long classId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="15") int size) {
+            @RequestParam(required=false) Long classId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="15") int size,
+            @RequestParam(required=false) Long teacherId,@RequestParam(required=false) Long subjectId,
+            @RequestParam(required=false) String category,@RequestParam(required=false) String search) {
         Campaign c=support.campaign(id,"");
         valid(page>=0&&page<=100000&&size>=1&&size<=100,"INVALID_PAGE");
-        if(cycleCode!=null)cycle(cycleCode);
-        // Suppress comments for very small response groups; don't reveal a respondent's role or individual scores.
+        var query=commentQuery(id,c.minRatings(),cycleCode,classId,teacherId,subjectId,category,search);
+        String from=query.from();var args=query.args();
+        Long total=db.queryForObject("SELECT count(*) "+from,Long.class,args.toArray());
+        var categories=db.queryForList("""
+          SELECT coalesce(m.service_code,'TEACHING') AS category,count(*) AS comments
+          """+from+" GROUP BY coalesce(m.service_code,'TEACHING') ORDER BY category",args.toArray());
+        var paging=new ArrayList<>(args);paging.add(size);paging.add((long)page*size);
+        var rows=db.queryForList(COMMENT_SELECT+from+" ORDER BY m.id LIMIT ? OFFSET ?",paging.toArray());
+        return Map.of("content",rows,"totalElements",total==null?0L:total,"page",page,"size",size,
+            "byCategory",categories,"minimumResponses",c.minRatings());
+    }
+
+    private record CommentQuery(String from,ArrayList<Object> args) {}
+    private static final String COMMENT_SELECT="""
+          SELECT m.id,m.body,m.service_code,m.question_id,ec.class_id,ec.class_name,ec.cycle_code,
+             q.subject_id,q.subject_name,q.teacher_id,q.teacher_name,coalesce(m.service_code,'TEACHING') AS category
+          """;
+    private CommentQuery commentQuery(long id,int minimum,String cycleCode,Long classId,Long teacherId,Long subjectId,String category,String search) {
+        // Comments intentionally have no response_id. Never infer a respondent or a score from a comment.
+        var f=new ExcellenceSurveyFilters(cycleCode,classId,teacherId,subjectId,category,null);
+        String keyword=clean(search,120,false);
+        var args=new ArrayList<Object>(List.of(id));
         String from="""
             FROM excellence_comment m JOIN excellence_class ec ON ec.campaign_id=m.campaign_id AND ec.class_id=m.class_id
-            LEFT JOIN excellence_question q ON q.id=m.question_id
-            WHERE m.campaign_id=? AND (CAST(? AS varchar) IS NULL OR ec.cycle_code=?)
-              AND (CAST(? AS bigint) IS NULL OR m.class_id=?)
+            LEFT JOIN excellence_question q ON q.id=m.question_id AND q.campaign_id=m.campaign_id AND q.class_id=m.class_id
+            WHERE m.campaign_id=?
+            """+f.classWhere(args)+f.questionWhere(args)+f.categoryWhere(args)+"""
               AND (SELECT count(*) FROM excellence_response r WHERE r.campaign_id=m.campaign_id AND r.class_id=m.class_id)>=?
             """;
-        Long total=db.queryForObject("SELECT count(*) "+from,Long.class,id,cycleCode,cycleCode,classId,classId,c.minRatings());
-        var rows=db.queryForList("SELECT m.id,m.body,m.service_code,m.question_id,ec.class_name,ec.cycle_code,q.subject_name,q.teacher_name "+from+" ORDER BY m.id LIMIT ? OFFSET ?",id,cycleCode,cycleCode,classId,classId,c.minRatings(),size,(long)page*size);
-        return Map.of("content",rows,"totalElements",total,"page",page,"size",size);
+        args.add(minimum);
+        // Literal substring, not SQL wildcard interpretation. The value is always bound.
+        if(!keyword.isBlank()){from+=" AND position(lower(?) in lower(m.body))>0";args.add(keyword);}
+        return new CommentQuery(from,args);
+    }
+
+    /** Administrative export only, same anonymous and minimum-response predicate as the page. */
+    public List<Map<String,Object>> allCommentsForExport(long id,String cycleCode,Long classId,Long teacherId,Long subjectId,String category,String search){
+        Campaign c=support.campaign(id,"");
+        var query=commentQuery(id,c.minRatings(),cycleCode,classId,teacherId,subjectId,category,search);
+        return db.queryForList(COMMENT_SELECT+query.from()+" ORDER BY m.id",query.args().toArray());
+    }
+
+    /** Source-level compatibility with older internal callers. */
+    public Map<String,Object> comments(long id,String cycleCode,Long classId,int page,int size){
+        return comments(id,cycleCode,classId,page,size,null,null,null,null);
     }
 
     public record Selection(String kind,String cycleCode,Long teacherId,UUID candidateId,boolean authorized,Integer position) {
